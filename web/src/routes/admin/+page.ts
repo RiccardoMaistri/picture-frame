@@ -16,7 +16,16 @@ export const load: PageLoad = async ({ fetch }) => {
 		loadUpdate(fetch)
 	]);
 	try {
-		return { screen: await loadScreen(fetch), config, wifi, system, library, update };
+		return {
+			screen: await loadScreen(fetch),
+			config,
+			wifi,
+			system,
+			library,
+			update,
+			shareUrl: config?.library?.immich?.share_url || null,
+			apiUrl: config?.library?.immich_api_key?.url || null
+		};
 	} catch (e) {
 		return {
 			screen: null,
@@ -25,7 +34,9 @@ export const load: PageLoad = async ({ fetch }) => {
 			wifi,
 			system,
 			library,
-			update
+			update,
+			shareUrl: null,
+			apiUrl: null
 		};
 	}
 };

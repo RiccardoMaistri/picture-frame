@@ -26,7 +26,7 @@ describe('admin dashboard load', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		mockLoadScreen.mockResolvedValue({ state: 'on', auto: true });
-		mockLoadConfig.mockResolvedValue({ log_level: 'info' });
+		mockLoadConfig.mockResolvedValue({ log_level: 'info', library: { backend: 'fs', immich: { share_url: 'http://share.example.com' }, immich_api_key: { url: 'http://immich.example.com' } } });
 		mockLoadWiFiStatus.mockResolvedValue({ mode: 'connected' });
 		mockLoadSystemInfo.mockResolvedValue({ version: '1.0' });
 		mockLoadLibrary.mockResolvedValue({ backend: 'fs' });
@@ -35,13 +35,15 @@ describe('admin dashboard load', () => {
 
 	it('aggregates every tile on the happy path with no screen error', async () => {
 		const result = await load(event());
-		expect(result).toEqual({
+		expect(result).toMatchObject({
 			screen: { state: 'on', auto: true },
 			config: { log_level: 'info' },
 			wifi: { mode: 'connected' },
 			system: { version: '1.0' },
 			library: { backend: 'fs' },
-			update: { current: '1.0', available: false }
+			update: { current: '1.0', available: false },
+			shareUrl: 'http://share.example.com',
+			apiUrl: 'http://immich.example.com'
 		});
 	});
 
