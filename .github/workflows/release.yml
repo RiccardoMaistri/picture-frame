@@ -40,21 +40,6 @@ jobs:
         with:
           node-version-file: web/.nvmrc
 
-      # goreleaser's `signs` shells out to `minisign`; install it (version from go.mod, the
-      # same aead.dev/minisign the updater verifies with) and put it on PATH.
-      - name: Install minisign
-        run: |
-          go install aead.dev/minisign/cmd/minisign
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-
-      # Write the passwordless minisign secret key (a repo secret) to a file goreleaser reads.
-      - name: Provision signing key
-        env:
-          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
-        run: |
-          printf '%s\n' "$MINISIGN_SECRET_KEY" > "$RUNNER_TEMP/minisign.key"
-          echo "MINISIGN_KEY_FILE=$RUNNER_TEMP/minisign.key" >> "$GITHUB_ENV"
-
       - uses: goreleaser/goreleaser-action@v7
         with:
           version: '~> v2'
