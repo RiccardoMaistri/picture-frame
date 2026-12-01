@@ -8,7 +8,7 @@
 		name,
 		albumId = null,
 		immichLinks = {},
-		canDelete,
+		canDelete = false,
 		canRemoveFromAlbum = false,
 		onClose,
 		onDelete,
@@ -17,10 +17,10 @@
 		name: string | null;
 		albumId?: string | null;
 		immichLinks?: { apiUrl?: string | null; shareUrl?: string | null };
-		canDelete: boolean;
+		canDelete?: boolean;
 		canRemoveFromAlbum?: boolean;
 		onClose: () => void;
-		onDelete: (name: string) => void;
+		onDelete?: (name: string) => void;
 		onRemoveFromAlbum?: (name: string) => void;
 	} = $props();
 
@@ -82,7 +82,7 @@
 							{#if canDelete}
 								<button
 									class="btn preset-filled-error-500 flex items-center gap-1.5"
-									onclick={() => onDelete(name)}
+									onclick={() => onDelete?.(name)}
 								>
 									<Trash2Icon class="size-4" />Delete photo
 								</button>

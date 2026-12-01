@@ -29,11 +29,11 @@
 	import { syncLibrary } from '#lib/library.js';
 	import { getSSEContext } from '#lib/sse.svelte.js';
 	import ConfirmDialog from '#lib/ConfirmDialog.svelte';
+	import Lightbox from '#lib/Lightbox.svelte';
 	import Cropper from './components/Cropper.svelte';
 	import UploadDropzone from './components/UploadDropzone.svelte';
 	import UploadProgress from './components/UploadProgress.svelte';
 	import ImmichStatus from './components/ImmichStatus.svelte';
-	import Lightbox from './components/Lightbox.svelte';
 
 	let { data }: PageProps = $props();
 	const sse = getSSEContext();
@@ -265,7 +265,7 @@
 			name
 		)
 			? 'ring-primary-500 ring-2'
-			: ''} {onScreen.has(name) ? 'ring-success-500 ring-2' : ''}"
+			: ''}"
 	>
 		<button
 			type="button"
@@ -321,29 +321,37 @@
 					class="btn-icon btn-icon-sm preset-tonal"
 					data-testid="photo-move-start-{name}"
 					aria-label="Move {name} to start"
-					onclick={() => move(name, moveToStart)}><ChevronsUpIcon class="size-4" /></button
+					onclick={() => move(name, moveToStart)}
 				>
+					<ChevronsUpIcon class="size-4" />
+				</button>
 				<button
 					type="button"
 					class="btn-icon btn-icon-sm preset-tonal"
 					data-testid="photo-move-up-{name}"
 					aria-label="Move {name} up"
-					onclick={() => move(name, moveUp)}><ArrowUpIcon class="size-4" /></button
+					onclick={() => move(name, moveUp)}
 				>
+					<ArrowUpIcon class="size-4" />
+				</button>
 				<button
 					type="button"
 					class="btn-icon btn-icon-sm preset-tonal"
 					data-testid="photo-move-down-{name}"
 					aria-label="Move {name} down"
-					onclick={() => move(name, moveDown)}><ArrowDownIcon class="size-4" /></button
+					onclick={() => move(name, moveDown)}
 				>
+					<ArrowDownIcon class="size-4" />
+				</button>
 				<button
 					type="button"
 					class="btn-icon btn-icon-sm preset-tonal"
 					data-testid="photo-move-end-{name}"
 					aria-label="Move {name} to end"
-					onclick={() => move(name, moveToEnd)}><ChevronsDownIcon class="size-4" /></button
+					onclick={() => move(name, moveToEnd)}
 				>
+					<ChevronsDownIcon class="size-4" />
+				</button>
 			</div>
 		{/if}
 	</div>
@@ -398,8 +406,10 @@
 						<button
 							class="btn btn-sm preset-tonal-surface"
 							data-testid="photos-arrange-done"
-							onclick={stopArranging}>Done</button
+							onclick={stopArranging}
 						>
+							Done
+						</button>
 					{:else if selecting}
 						<div class="flex items-center gap-2">
 							<button
@@ -423,13 +433,17 @@
 							<button
 								class="btn btn-sm preset-tonal-surface"
 								data-testid="photos-arrange"
-								onclick={startArranging}>Arrange</button
+								onclick={startArranging}
 							>
+								Arrange
+							</button>
 							<button
 								class="btn btn-sm preset-tonal-surface"
 								data-testid="photos-select"
-								onclick={startSelecting}>Select</button
+								onclick={startSelecting}
 							>
+								Select
+							</button>
 						</div>
 					{/if}
 				{/if}

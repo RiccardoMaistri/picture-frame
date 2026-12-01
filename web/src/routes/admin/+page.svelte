@@ -210,6 +210,8 @@
 			aspect={sse.screenAspect}
 			interval={data.config?.slideshow.interval ?? ''}
 			shuffle={data.config?.slideshow.randomize ?? false}
+			immichLinks={{ apiUrl: data.apiUrl, shareUrl: data.shareUrl }}
+			canRemoveFromAlbum={data.library?.backend === 'immich' && !!data.apiUrl}
 		/>
 
 		<div class="flex flex-col gap-3 md:h-full">
@@ -290,16 +292,18 @@
 									{/if}
 								</div>
 								<div class="flex items-center gap-2">
-									<span class="text-surface-500-400 w-8 text-right text-sm tabular-nums"
-										>{brightnessLevel}%</span
-									>
+									<span class="text-surface-500-400 w-8 text-right text-sm tabular-nums">
+										{brightnessLevel}%
+									</span>
 									{#if brightnessOverrideActive}
 										<button
 											class="btn btn-sm preset-tonal-surface text-xs"
 											disabled={brightnessBusy}
 											onclick={clearBrightnessOverride}
-											data-testid="brightness-clear">Resume schedule</button
+											data-testid="brightness-clear"
 										>
+											Resume schedule
+										</button>
 									{/if}
 								</div>
 							</div>

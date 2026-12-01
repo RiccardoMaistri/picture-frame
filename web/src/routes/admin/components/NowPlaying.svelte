@@ -1,10 +1,13 @@
 <script lang="ts">
-	import type { ImagePayload } from '#lib/api/types.gen.js';
+	import type { ImageItem, ImagePayload } from '#lib/api/types.gen.js';
 	import { dev } from '$app/env';
 	import { ImageOffIcon, ShuffleIcon, ArrowRightIcon, MaximizeIcon } from '@lucide/svelte';
 	import { formatDuration } from '#lib/duration.js';
 	import { openKioskFullscreen } from '#lib/kioskMode.js';
+	import { removeImageFromAlbum } from '#lib/images.js';
 	import Slide from '#lib/Slide.svelte';
+	import Lightbox from '#lib/Lightbox.svelte';
+	import ConfirmDialog from '#lib/ConfirmDialog.svelte';
 	import { fade } from 'svelte/transition';
 	import { sineInOut } from 'svelte/easing';
 
@@ -12,19 +15,46 @@
 		image,
 		aspect = null,
 		interval,
-		shuffle
+		shuffle,
+		images = null,
+		immichLinks = {},
+		canRemoveFromAlbum = false
 	}: {
 		image: ImagePayload | null;
 		aspect?: number | null;
 		interval: string;
 		shuffle: boolean;
+		images?: ImageItem[] | null;
+		immichLinks?: { apiUrl?: string | null; shareUrl?: string | null };
+		canRemoveFromAlbum?: boolean;
 	} = $props();
+
+	let lightboxName = $state<string | null>(null);
+	let pendingRemove = $state<string | null>(null);
+	let removing = $state(false);
 
 	const cadence = $derived(formatDuration(interval, 'Manual'));
 	const names = $derived(image?.names?.length ? image.names : null);
 	const boxAspect = $derived(aspect && aspect > 0 ? aspect : 16 / 9);
 	// Cap height so a portrait frame's preview doesn't dominate the dashboard.
 	const boxMaxWidth = $derived(`calc(${boxAspect} * 18rem)`);
+	const lightboxImage = $derived(images?.find((i) => i.name === lightboxName));
+
+	function requestRemoveFromAlbum(name: string) {
+		lightboxName = null;
+		pendingRemove = name;
+	}
+
+	async function confirmRemoveFromAlbum() {
+		if (!pendingRemove) return;
+		removing = true;
+		try {
+			await removeImageFromAlbum(pendingRemove);
+		} finally {
+			removing = false;
+			pendingRemove = null;
+		}
+	}
 </script>
 
 <div class="card bg-surface-100-900 reveal space-y-3 p-4">
@@ -51,7 +81,12 @@
 		>
 			{#key names.join('|')}
 				<div class="absolute inset-0" transition:fade={{ duration: 1000, easing: sineInOut }}>
-					<Slide images={names} vertical={boxAspect < 1} testId="now-playing-image" />
+					<Slide
+						images={names}
+						vertical={boxAspect < 1}
+						testId="now-playing-image"
+						onImageClick={(name) => (lightboxName = name)}
+					/>
 				</div>
 			{/key}
 		</div>
@@ -76,3 +111,25 @@
 		<span>Every {cadence}</span>
 	</div>
 </div>
+
+<Lightbox
+	name={lightboxName}
+	albumId={lightboxImage?.album_id}
+	{immichLinks}
+	canRemoveFromAlbum={canRemoveFromAlbum && !!lightboxImage?.album_id}
+	onClose={() => (lightboxName = null)}
+	onRemoveFromAlbum={requestRemoveFromAlbum}
+/>
+
+<ConfirmDialog
+	open={pendingRemove !== null}
+	title="Remove from album?"
+	confirmLabel={removing ? 'Removing…' : 'Remove'}
+	busy={removing}
+	confirmTestid="now-playing-remove-confirm"
+	onconfirm={confirmRemoveFromAlbum}
+	onclose={() => (pendingRemove = null)}
+>
+	This removes <span class="font-mono">{pendingRemove}</span> from your Immich album and deletes the local
+	copy on the frame. The photo stays in Immich.
+</ConfirmDialog>

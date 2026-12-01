@@ -5,6 +5,7 @@
 		images,
 		onAllLoad,
 		onError,
+		onImageClick,
 		testId,
 		vertical,
 		class: className,
@@ -13,6 +14,8 @@
 		images: string[];
 		onAllLoad?: () => void;
 		onError?: () => void;
+		/** Makes each pane a button that opens that photo. */
+		onImageClick?: (name: string) => void;
 		testId?: string;
 		vertical?: boolean;
 	} & HTMLAttributes<HTMLDivElement> = $props();
@@ -53,12 +56,29 @@
 	class={['flex h-full w-full gap-2 bg-black', direction, className]}
 >
 	{#each images as name, i (i)}
-		<img
-			src="/img/{name}"
-			alt=""
-			decoding="async"
-			class="min-h-0 min-w-0 flex-1 object-cover"
-			data-testid={i === 0 ? testId : undefined}
-		/>
+		{#if onImageClick}
+			<button
+				type="button"
+				class="min-h-0 min-w-0 flex-1 cursor-pointer"
+				aria-label="Open {name}"
+				onclick={() => onImageClick?.(name)}
+			>
+				<img
+					src="/img/{name}"
+					alt=""
+					decoding="async"
+					class="size-full object-cover"
+					data-testid={i === 0 ? testId : undefined}
+				/>
+			</button>
+		{:else}
+			<img
+				src="/img/{name}"
+				alt=""
+				decoding="async"
+				class="min-h-0 min-w-0 flex-1 object-cover"
+				data-testid={i === 0 ? testId : undefined}
+			/>
+		{/if}
 	{/each}
 </div>
