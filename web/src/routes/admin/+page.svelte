@@ -210,6 +210,7 @@
 			aspect={sse.screenAspect}
 			interval={data.config?.slideshow.interval ?? ''}
 			shuffle={data.config?.slideshow.randomize ?? false}
+			images={data.images}
 			immichLinks={{ apiUrl: data.apiUrl, shareUrl: data.shareUrl }}
 			canRemoveFromAlbum={data.library?.backend === 'immich' && !!data.apiUrl}
 		/>

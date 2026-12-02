@@ -6,6 +6,7 @@ const mockLoadConfig = vi.fn();
 const mockLoadWiFiStatus = vi.fn();
 const mockLoadSystemInfo = vi.fn();
 const mockLoadLibrary = vi.fn();
+const mockLoadImages = vi.fn();
 const mockLoadUpdate = vi.fn();
 
 vi.mock('#lib/screen.js', () => ({ loadScreen: (...a: unknown[]) => mockLoadScreen(...a) }));
@@ -15,6 +16,7 @@ vi.mock('#lib/system.js', () => ({
 	loadSystemInfo: (...a: unknown[]) => mockLoadSystemInfo(...a)
 }));
 vi.mock('#lib/library.js', () => ({ loadLibrary: (...a: unknown[]) => mockLoadLibrary(...a) }));
+vi.mock('#lib/images.js', () => ({ loadImages: (...a: unknown[]) => mockLoadImages(...a) }));
 vi.mock('#lib/updater.js', () => ({ loadUpdate: (...a: unknown[]) => mockLoadUpdate(...a) }));
 
 // The loader only reads `fetch`; cast the minimal event once.
@@ -26,10 +28,18 @@ describe('admin dashboard load', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		mockLoadScreen.mockResolvedValue({ state: 'on', auto: true });
-		mockLoadConfig.mockResolvedValue({ log_level: 'info', library: { backend: 'fs', immich: { share_url: 'http://share.example.com' }, immich_api_key: { url: 'http://immich.example.com' } } });
+		mockLoadConfig.mockResolvedValue({
+			log_level: 'info',
+			library: {
+				backend: 'fs',
+				immich: { share_url: 'http://share.example.com' },
+				immich_api_key: { url: 'http://immich.example.com' }
+			}
+		});
 		mockLoadWiFiStatus.mockResolvedValue({ mode: 'connected' });
 		mockLoadSystemInfo.mockResolvedValue({ version: '1.0' });
 		mockLoadLibrary.mockResolvedValue({ backend: 'fs' });
+		mockLoadImages.mockResolvedValue([{ name: 'a.jpg', album_id: 'album-1' }]);
 		mockLoadUpdate.mockResolvedValue({ current: '1.0', available: false });
 	});
 
@@ -41,6 +51,7 @@ describe('admin dashboard load', () => {
 			wifi: { mode: 'connected' },
 			system: { version: '1.0' },
 			library: { backend: 'fs' },
+			images: [{ name: 'a.jpg', album_id: 'album-1' }],
 			update: { current: '1.0', available: false },
 			shareUrl: 'http://share.example.com',
 			apiUrl: 'http://immich.example.com'
@@ -71,6 +82,14 @@ describe('admin dashboard load', () => {
 
 		const result = await load(event());
 		expect(result).toMatchObject({ wifi: null, library: null, config: { log_level: 'info' } });
+		expect(result).not.toHaveProperty('screenError');
+	});
+
+	it('degrades the image list to null when it rejects, hiding remove-from-album only', async () => {
+		mockLoadImages.mockRejectedValue(new Error('no images'));
+
+		const result = await load(event());
+		expect(result).toMatchObject({ images: null, config: { log_level: 'info' } });
 		expect(result).not.toHaveProperty('screenError');
 	});
 });
