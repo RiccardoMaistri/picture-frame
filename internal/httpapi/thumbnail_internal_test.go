@@ -62,8 +62,8 @@ func TestDownscaleAveragesPixels(t *testing.T) {
 	}
 	for i, c := range want {
 		x, y := i%2, i/2
-		r, g, b, a := dst.At(x, y).RGBA()
-		got := color.RGBA{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8), uint8(a >> 8)}
+		// downscale returns *image.RGBA, so At hands back exactly the stored bytes.
+		got := dst.At(x, y).(color.RGBA)
 		if got != c {
 			t.Errorf("pixel (%d,%d) = %v, want %v", x, y, got, c)
 		}

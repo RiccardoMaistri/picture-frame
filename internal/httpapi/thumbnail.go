@@ -116,11 +116,13 @@ func downscale(src image.Image, maxEdge int) *image.RGBA {
 					n++
 				}
 			}
+			// Averaging 16-bit channels then dropping the low byte is exactly
+			// the 16→8-bit conversion, so the result cannot exceed 255.
 			dst.SetRGBA(dx, dy, color.RGBA{
-				R: uint8(r / n >> 8),
-				G: uint8(g / n >> 8),
-				B: uint8(bl / n >> 8),
-				A: uint8(a / n >> 8),
+				R: uint8(r / n >> 8),  //nolint:gosec // bounded by the channel width
+				G: uint8(g / n >> 8),  //nolint:gosec // bounded by the channel width
+				B: uint8(bl / n >> 8), //nolint:gosec // bounded by the channel width
+				A: uint8(a / n >> 8),  //nolint:gosec // bounded by the channel width
 			})
 		}
 	}
