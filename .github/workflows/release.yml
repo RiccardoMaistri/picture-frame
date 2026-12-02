@@ -13,6 +13,11 @@ on:
 
 permissions:
   contents: write # create the GitHub Release
+  # ci.yml is called as a reusable workflow, and its `tag` job requests these. GitHub
+  # validates those permissions statically at startup, so the caller must grant them
+  # even though `tag` is skipped on tag/dispatch runs — otherwise: startup_failure.
+  actions: write # ci.yml's tag job dispatches release.yml
+  pull-requests: read # ci.yml's tag job checks for a merged PR
 
 # One release at a time; don't cancel an in-flight publish.
 concurrency:
