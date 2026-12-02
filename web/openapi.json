@@ -3472,6 +3472,19 @@
               "pattern": "^[a-zA-Z0-9_.~-]+\\.(jpe?g|png)$",
               "type": "string"
             }
+          },
+          {
+            "description": "Downscale the image so its longest edge is at most this many pixels; 0 serves the original",
+            "explode": false,
+            "in": "query",
+            "name": "w",
+            "schema": {
+              "description": "Downscale the image so its longest edge is at most this many pixels; 0 serves the original",
+              "format": "int64",
+              "maximum": 1920,
+              "minimum": 0,
+              "type": "integer"
+            }
           }
         ],
         "responses": {

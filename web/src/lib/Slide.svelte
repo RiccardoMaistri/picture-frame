@@ -8,6 +8,7 @@
 		onImageClick,
 		testId,
 		vertical,
+		width,
 		class: className,
 		...rest
 	}: {
@@ -18,7 +19,15 @@
 		onImageClick?: (name: string) => void;
 		testId?: string;
 		vertical?: boolean;
+		/** Ask the server for a downscaled preview, e.g. 960 for the dashboard box. */
+		width?: number;
 	} & HTMLAttributes<HTMLDivElement> = $props();
+
+	// The kiosk needs the full-resolution original; the admin preview does not,
+	// and a phone on a slow link should not download a camera-sized photo.
+	function srcFor(name: string): string {
+		return width ? `/img/${name}?w=${width}` : `/img/${name}`;
+	}
 
 	// The kiosk follows its viewport in pure CSS; the dashboard preview, whose
 	// orientation is the frame's not the admin window's, sets vertical explicitly.
@@ -64,18 +73,20 @@
 				onclick={() => onImageClick?.(name)}
 			>
 				<img
-					src="/img/{name}"
+					src={srcFor(name)}
 					alt=""
 					decoding="async"
+					fetchpriority={i === 0 ? 'high' : undefined}
 					class="size-full object-cover"
 					data-testid={i === 0 ? testId : undefined}
 				/>
 			</button>
 		{:else}
 			<img
-				src="/img/{name}"
+				src={srcFor(name)}
 				alt=""
 				decoding="async"
+				fetchpriority={i === 0 ? 'high' : undefined}
 				class="min-h-0 min-w-0 flex-1 object-cover"
 				data-testid={i === 0 ? testId : undefined}
 			/>

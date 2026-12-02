@@ -274,7 +274,7 @@
 			onclick={() => openImage(name)}
 		>
 			<img
-				src="/img/{name}"
+				src="/img/{name}?w=640"
 				alt={name}
 				data-testid="photo-thumb"
 				class="size-full object-cover transition-transform group-hover:scale-105"

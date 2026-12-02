@@ -2315,7 +2315,12 @@ export type ServeImageData = {
          */
         name: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Downscale the image so its longest edge is at most this many pixels; 0 serves the original
+         */
+        w?: number;
+    };
     url: '/img/{name}';
 };
 

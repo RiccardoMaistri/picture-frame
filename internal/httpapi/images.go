@@ -73,6 +73,7 @@ type SetImageOrderInput struct {
 
 type ServeImageInput struct {
 	Name string `path:"name" pattern:"^[a-zA-Z0-9_.~-]+\\.(jpe?g|png)$" doc:"Image filename"`
+	W    int    `query:"w" minimum:"0" maximum:"1920" doc:"Downscale the image so its longest edge is at most this many pixels; 0 serves the original"`
 }
 
 func (s *server) registerImageRoutes(api huma.API) {
@@ -235,18 +236,27 @@ func (s *server) handleSetImageOrder(_ context.Context, input *SetImageOrderInpu
 }
 
 func (s *server) handleServeImage(_ context.Context, input *ServeImageInput) (*huma.StreamResponse, error) {
-	f, err := s.imagesRoot.Open(input.Name)
+	if input.W > 0 {
+		return s.serveThumbnail(input.Name, input.W)
+	}
+	return s.serveImageFile(input.Name)
+}
+
+// serveImageFile streams the stored file untouched (the kiosk and lightbox need
+// the full-resolution original).
+func (s *server) serveImageFile(name string) (*huma.StreamResponse, error) {
+	f, err := s.imagesRoot.Open(name)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, huma.Error404NotFound("image not found")
 		}
-		s.log.Error("failed to open image", "name", input.Name, "err", err)
+		s.log.Error("failed to open image", "name", name, "err", err)
 		return nil, huma.Error500InternalServerError("failed to open image")
 	}
 	info, err := f.Stat()
 	if err != nil {
 		f.Close()
-		s.log.Error("failed to stat image", "name", input.Name, "err", err)
+		s.log.Error("failed to stat image", "name", name, "err", err)
 		return nil, huma.Error500InternalServerError("failed to open image")
 	}
 	return &huma.StreamResponse{
@@ -254,9 +264,104 @@ func (s *server) handleServeImage(_ context.Context, input *ServeImageInput) (*h
 			defer f.Close()
 			r, w := humachi.Unwrap(ctx)
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-			http.ServeContent(w, r, input.Name, info.ModTime(), f)
+			http.ServeContent(w, r, name, info.ModTime(), f)
 		},
 	}, nil
+}
+
+// serveThumbnail answers the admin preview and gallery: a downscaled JPEG whose
+// bytes are a fraction of the original, which is what keeps a phone on a slow
+// link from waiting on a full camera photo. Generated previews are cached in
+// memory; the original is served untouched when it is already small enough.
+func (s *server) serveThumbnail(name string, width int) (*huma.StreamResponse, error) {
+	width = min(width, thumbMaxEdge)
+	key := fmt.Sprintf("%s@%d", name, width)
+	if thumb, ok := s.thumbs.get(key); ok {
+		return streamBytes(thumb), nil
+	}
+
+	// Queue behind the other in-flight decodes, then re-check: a concurrent
+	// request for the same preview may have finished while we waited.
+	s.thumbSem <- struct{}{}
+	defer func() { <-s.thumbSem }()
+	if thumb, ok := s.thumbs.get(key); ok {
+		return streamBytes(thumb), nil
+	}
+
+	f, err := s.imagesRoot.Open(name)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, huma.Error404NotFound("image not found")
+		}
+		s.log.Error("failed to open image", "name", name, "err", err)
+		return nil, huma.Error500InternalServerError("failed to open image")
+	}
+
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil {
+		f.Close()
+		s.log.Error("failed to read image header", "name", name, "err", err)
+		return nil, huma.Error500InternalServerError("failed to read image")
+	}
+	// Nothing to gain from re-encoding something that already fits, and a file
+	// past the decode cap (a manually dropped 50MP photo) must not be decoded
+	// into a bitmap on a 512MB board. Serve the original for either case. Hand
+	// the still-open file to the body: only the response writer may close it.
+	tooBig := int64(cfg.Width)*int64(cfg.Height) > maxDecodePixels
+	if tooBig {
+		s.log.Warn("image too large to resize, serving original", "name", name, "width", cfg.Width, "height", cfg.Height)
+	}
+	if tooBig || (cfg.Width <= width && cfg.Height <= width) {
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			f.Close()
+			s.log.Error("failed to rewind image", "name", name, "err", err)
+			return nil, huma.Error500InternalServerError("failed to read image")
+		}
+		return &huma.StreamResponse{
+			Body: func(ctx huma.Context) {
+				defer f.Close()
+				r, w := humachi.Unwrap(ctx)
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				http.ServeContent(w, r, name, time.Time{}, f)
+			},
+		}, nil
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		f.Close()
+		s.log.Error("failed to rewind image", "name", name, "err", err)
+		return nil, huma.Error500InternalServerError("failed to read image")
+	}
+
+	src, _, err := image.Decode(f)
+	f.Close()
+	if err != nil {
+		s.log.Error("failed to decode image", "name", name, "err", err)
+		return nil, huma.Error500InternalServerError("failed to decode image")
+	}
+	dst := downscale(src, width)
+	if dst == nil {
+		return nil, huma.Error500InternalServerError("failed to resize image")
+	}
+
+	var buf bytes.Buffer
+	if err := stdjpeg.Encode(&buf, dst, &stdjpeg.Options{Quality: thumbQuality}); err != nil {
+		s.log.Error("failed to encode thumbnail", "name", name, "err", err)
+		return nil, huma.Error500InternalServerError("failed to encode thumbnail")
+	}
+	thumb := buf.Bytes()
+	s.thumbs.put(key, thumb)
+	return streamBytes(thumb), nil
+}
+
+func streamBytes(b []byte) *huma.StreamResponse {
+	return &huma.StreamResponse{
+		Body: func(ctx huma.Context) {
+			r, w := humachi.Unwrap(ctx)
+			w.Header().Set("Content-Type", "image/jpeg")
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			http.ServeContent(w, r, "thumbnail.jpg", time.Time{}, bytes.NewReader(b))
+		},
+	}
 }
 
 func (s *server) registerSlideshowRoutes(api huma.API) {

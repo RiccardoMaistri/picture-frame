@@ -168,6 +168,16 @@ func makeJPEG(t *testing.T) []byte {
 	return buf.Bytes()
 }
 
+func makeJPEGSized(t *testing.T, w, h int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, nil); err != nil {
+		t.Fatalf("jpeg encode: %v", err)
+	}
+	return buf.Bytes()
+}
+
 func makePNG(t *testing.T) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, 8, 8))
@@ -604,6 +614,73 @@ func TestServeHappyPath(t *testing.T) {
 	}
 	if rec.Body.Len() < 10 {
 		t.Errorf("body too short: %d bytes", rec.Body.Len())
+	}
+}
+
+// The dashboard preview asks for ?w=..., so the served bytes must be a real
+// downscaled image of the requested longest edge, not just the original.
+func TestServeThumbnailDownscales(t *testing.T) {
+	h := newImageServer(t)
+	up := httptest.NewRecorder()
+	h.handler.ServeHTTP(up, uploadRequest(t, "image", "x.jpg", makeJPEGSized(t, 64, 32)))
+	name := uploadedName(t, up)
+
+	rec := httptest.NewRecorder()
+	h.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/img/"+name+"?w=16", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got %d, want 200", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "image/jpeg" {
+		t.Errorf("Content-Type: got %q, want image/jpeg", ct)
+	}
+	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Errorf("Cache-Control: got %q, want immutable", cc)
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(rec.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("decode thumbnail: %v", err)
+	}
+	if cfg.Width != 16 || cfg.Height != 8 {
+		t.Errorf("thumbnail size = %dx%d, want 16x8", cfg.Width, cfg.Height)
+	}
+}
+
+// A request wider than the source must not upscale (and can skip re-encoding).
+func TestServeThumbnailLeavesSmallImageAlone(t *testing.T) {
+	h := newImageServer(t)
+	up := httptest.NewRecorder()
+	h.handler.ServeHTTP(up, uploadRequest(t, "image", "x.jpg", makeJPEGSized(t, 64, 32)))
+	name := uploadedName(t, up)
+
+	rec := httptest.NewRecorder()
+	h.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/img/"+name+"?w=1000", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got %d, want 200", rec.Code)
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(rec.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("decode image: %v", err)
+	}
+	if cfg.Width != 64 || cfg.Height != 32 {
+		t.Errorf("size = %dx%d, want original 64x32", cfg.Width, cfg.Height)
+	}
+}
+
+func TestServeThumbnailNotFound(t *testing.T) {
+	h := newImageServer(t)
+	rec := httptest.NewRecorder()
+	h.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/img/nope.jpg?w=16", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("got %d, want 404", rec.Code)
+	}
+}
+
+func TestServeThumbnailRejectsOversizeWidth(t *testing.T) {
+	h := newImageServer(t)
+	rec := httptest.NewRecorder()
+	h.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/img/x.jpg?w=5000", nil))
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("got %d, want 422", rec.Code)
 	}
 }
 

@@ -84,6 +84,7 @@
 					<Slide
 						images={names}
 						vertical={boxAspect < 1}
+						width={960}
 						testId="now-playing-image"
 						onImageClick={(name) => (lightboxName = name)}
 					/>

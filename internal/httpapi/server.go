@@ -155,6 +155,8 @@ type server struct {
 	lib            *library.Library
 	slideshow      SlideshowController
 	imagesRoot     *os.Root
+	thumbs         *thumbCache
+	thumbSem       chan struct{} // caps concurrent thumbnail decoding on a small board
 	kioskBeater    KioskBeater
 	aspect         *library.AspectStore
 	order          *library.OrderStore
@@ -203,6 +205,8 @@ func NewServer(cfg Config) http.Handler {
 		lib:            cfg.Library,
 		slideshow:      cfg.Slideshow,
 		imagesRoot:     cfg.ImagesRoot,
+		thumbs:         newThumbCache(thumbCacheBudget),
+		thumbSem:       make(chan struct{}, thumbConcurrency),
 		kioskBeater:    cfg.KioskBeater,
 		aspect:         cfg.Aspect,
 		order:          cfg.Order,
