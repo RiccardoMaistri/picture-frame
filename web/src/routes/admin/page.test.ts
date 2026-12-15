@@ -27,7 +27,7 @@ function event() {
 describe('admin dashboard load', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-		mockLoadScreen.mockResolvedValue({ state: 'on', auto: true });
+		mockLoadScreen.mockResolvedValue({ state: 'on', auto: true, low_power: false });
 		mockLoadConfig.mockResolvedValue({
 			log_level: 'info',
 			library: {
@@ -46,7 +46,7 @@ describe('admin dashboard load', () => {
 	it('aggregates every tile on the happy path with no screen error', async () => {
 		const result = await load(event());
 		expect(result).toMatchObject({
-			screen: { state: 'on', auto: true },
+			screen: { state: 'on', auto: true, low_power: false },
 			config: { log_level: 'info' },
 			wifi: { mode: 'connected' },
 			system: { version: '1.0' },

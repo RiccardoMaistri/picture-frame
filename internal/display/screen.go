@@ -27,5 +27,8 @@ func (s *Screen) State() bool { return s.policy.State() }
 // Auto reports whether motion auto-wake is active (false after a manual Off).
 func (s *Screen) Auto() bool { return s.policy.Auto() }
 
+// LowPower reports whether low-power mode is holding the panel off.
+func (s *Screen) LowPower() bool { return s.policy.LowPower() }
+
 // Reconcile re-asserts desired power; called on kiosk reconnect.
 func (s *Screen) Reconcile(ctx context.Context) { s.policy.Reconcile(ctx) }

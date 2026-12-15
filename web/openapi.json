@@ -558,6 +558,9 @@
             "description": "BCP-47 date/time locale for the kiosk clock, e.g. en-US",
             "type": "string"
           },
+          "low_power": {
+            "$ref": "#/components/schemas/LowPowerDTO"
+          },
           "output": {
             "description": "Wayland connector name, e.g. \"HDMI-A-1\" (wlopm only)",
             "type": "string"
@@ -595,7 +598,8 @@
           "timezone",
           "labels",
           "brightness_schedule",
-          "screen_rules"
+          "screen_rules",
+          "low_power"
         ],
         "type": "object"
       },
@@ -1051,6 +1055,27 @@
         ],
         "type": "object"
       },
+      "LowPowerDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "below": {
+            "description": "Battery percent that starts low power mode; it ends 10 points above",
+            "format": "int64",
+            "maximum": 90,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "enabled": {
+            "description": "Hold the screen off while the battery is low, overriding every other screen rule",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "below"
+        ],
+        "type": "object"
+      },
       "MockReadingDTO": {
         "additionalProperties": false,
         "properties": {
@@ -1208,13 +1233,17 @@
           "auto": {
             "type": "boolean"
           },
+          "low_power": {
+            "type": "boolean"
+          },
           "on": {
             "type": "boolean"
           }
         },
         "required": [
           "on",
-          "auto"
+          "auto",
+          "low_power"
         ],
         "type": "object"
       },
@@ -1266,6 +1295,10 @@
             "description": "Whether automatic power management is active",
             "type": "boolean"
           },
+          "low_power": {
+            "description": "Whether a low battery is holding the screen off",
+            "type": "boolean"
+          },
           "state": {
             "description": "Current screen power state",
             "enum": [
@@ -1277,7 +1310,8 @@
         },
         "required": [
           "state",
-          "auto"
+          "auto",
+          "low_power"
         ],
         "type": "object"
       },

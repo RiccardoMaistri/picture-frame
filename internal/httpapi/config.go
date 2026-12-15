@@ -33,6 +33,7 @@ func copyTier1(dst *config.Config, src config.Config) {
 	dst.Display.Labels = src.Display.Labels
 	dst.Display.BrightnessSchedule = src.Display.BrightnessSchedule
 	dst.Display.ScreenRules = src.Display.ScreenRules // policy.SetSchedule
+	dst.Display.LowPower = src.Display.LowPower       // policy.SetLowPowerBelow
 	dst.Slideshow.Interval = src.Slideshow.Interval
 	dst.Slideshow.Randomize = src.Slideshow.Randomize
 	dst.Slideshow.SplitScreen = src.Slideshow.SplitScreen // slideshow.SetSplitConfig

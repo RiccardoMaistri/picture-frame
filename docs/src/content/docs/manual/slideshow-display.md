@@ -57,6 +57,16 @@ signal and stay lit on a black screen. Powering a TV down fully takes HDMI-CEC, 
 outside what the frame controls.
 :::
 
+## Low power mode
+
+On a frame with a battery, **Low power mode** turns the screen off when the charge drops below
+a threshold (`display.low_power.below`, 10% by default). The screen stays off until the battery
+is 10 points above the threshold, so 20% by default.
+
+It overrides every other screen rule: the toggle on the [Dashboard](/manual/dashboard/), motion,
+touch and the screen schedule can't light the screen until the battery recovers. The frame
+itself keeps running, and the Dashboard shows when low power mode is active.
+
 ## Language and labels
 
 **Language** sets the locale the frame formats with, both the date wording and the 12- or

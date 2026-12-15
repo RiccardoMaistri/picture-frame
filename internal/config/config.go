@@ -164,6 +164,31 @@ type DisplayConfig struct {
 	Labels             KioskLabelsConfig        `toml:"labels"`
 	BrightnessSchedule BrightnessScheduleConfig `toml:"brightness_schedule"`
 	ScreenRules        []ScreenRuleConfig       `toml:"screen_rules"`
+	LowPower           LowPowerConfig           `toml:"low_power"`
+}
+
+// LowPowerConfig holds the panel off while the battery is under Below percent,
+// until it climbs back 10 points above that. It overrides every other screen
+// rule, manual on and touch included. Hosts without a battery ignore it.
+type LowPowerConfig struct {
+	Enabled bool `toml:"enabled"`
+	Below   int  `toml:"below"`
+}
+
+// Threshold is the percent that starts low-power mode, 0 when disabled.
+func (l LowPowerConfig) Threshold() int {
+	if !l.Enabled {
+		return 0
+	}
+	return l.Below
+}
+
+// Validate caps Below at 90 so the 10-point recovery stays reachable.
+func (l LowPowerConfig) Validate() error {
+	if l.Enabled && (l.Below < 1 || l.Below > 90) {
+		return fmt.Errorf("low_power.below must be between 1 and 90, got %d", l.Below)
+	}
+	return nil
 }
 
 // BrightnessScheduleConfig selects dim and bright panel levels at local 24-hour times.
@@ -358,6 +383,7 @@ func defaults() Config {
 			BrightnessSchedule: BrightnessScheduleConfig{
 				DayLevel: 85, NightLevel: 20, DayStart: "07:00", NightStart: "22:00",
 			},
+			LowPower: LowPowerConfig{Enabled: true, Below: 10},
 		},
 		Slideshow: SlideshowConfig{
 			Interval:      Duration{120 * time.Second},

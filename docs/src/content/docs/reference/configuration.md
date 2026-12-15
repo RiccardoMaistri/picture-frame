@@ -36,6 +36,15 @@ See [Slideshow & display](/manual/slideshow-display/).
 | `hide_clock_date` | boolean  | `false`  | Hide the clock and date on the frame. With no readings configured, the whole overlay hides. **(live)** |
 | `timezone`        | string   | (device) | IANA time zone for the clock and date, such as `Europe/Budapest`. Empty follows the device. **(live)** |
 
+### `[display.low_power]`
+
+Holds the screen off while the battery is low. Frames without a battery ignore it. **(live)**
+
+| Key       | Type    | Default | Description                                                                                 |
+| --------- | ------- | ------- | ------------------------------------------------------------------------------------------- |
+| `enabled` | boolean | `true`  | Turn low power mode on. It overrides every other screen rule.                               |
+| `below`   | integer | `10`    | Battery percent (1 to 90) that starts it. It ends when the battery is 10 points above this. |
+
 ### `[display.labels]`
 
 Captions under the readings on the frame. An empty value hides that caption. **(live)**
@@ -60,9 +69,9 @@ Captions under the readings on the frame. An empty value hides that caption. **(
 
 See [Photos](/manual/photos/).
 
-| Key       | Type   | Default | Description                                                              |
-| --------- | ------ | ------- | ------------------------------------------------------------------------ |
-| `backend` | string | `fs`    | `fs` for local uploads, or `immich` to sync from your Immich server.    |
+| Key       | Type   | Default | Description                                                          |
+| --------- | ------ | ------- | -------------------------------------------------------------------- |
+| `backend` | string | `fs`    | `fs` for local uploads, or `immich` to sync from your Immich server. |
 
 The two Immich connection modes are mutually exclusive: configure either `[immich]` (below) or
 `[library.immich]`, never both.
@@ -73,8 +82,8 @@ API-key mode, for showing one or more albums. Preferable to the share link, and 
 that can combine albums. Manageable from **Settings → Photo library**, which lists your albums
 instead of asking for UUIDs.
 
-| Key             | Type     | Default | Description                                                            |
-| --------------- | -------- | ------- | ---------------------------------------------------------------------- |
+| Key             | Type     | Default | Description                                                             |
+| --------------- | -------- | ------- | ----------------------------------------------------------------------- |
 | `url`           | string   | (empty) | Immich base URL, e.g. `https://immich.example.com`. Required.           |
 | `api_key`       | string   | (empty) | Full-access API key from Immich. Required. Sent as `x-api-key` only.    |
 | `album_ids`     | list     | `[]`    | Album UUIDs to display, merged in this order. At least one is required. |

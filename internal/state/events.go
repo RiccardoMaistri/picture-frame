@@ -19,9 +19,11 @@ func (SensorPayload) busPayload() {}
 // ScreenPayload carries two distinct facets so consumers don't conflate them:
 // On is the live panel power (moves on idle-blank, motion, drift); Auto is the
 // manual intent (motion auto-wake enabled), which only a manual on/off changes.
+// LowPower means a low battery is holding the panel off, whatever the intent.
 type ScreenPayload struct {
-	On   bool `json:"on"`
-	Auto bool `json:"auto"`
+	On       bool `json:"on"`
+	Auto     bool `json:"auto"`
+	LowPower bool `json:"low_power"`
 }
 
 func (ScreenPayload) busPayload() {}

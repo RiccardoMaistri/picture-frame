@@ -21,15 +21,21 @@ describe('screen', () => {
 
 	describe('loadScreen', () => {
 		it('returns the parsed payload on ok response', async () => {
-			mockGetScreen.mockResolvedValue({ data: { state: 'on', auto: true }, error: undefined });
+			mockGetScreen.mockResolvedValue({
+				data: { state: 'on', auto: true, low_power: false },
+				error: undefined
+			});
 
 			const result = await loadScreen(fetch);
-			expect(result).toEqual({ state: 'on', auto: true });
+			expect(result).toEqual({ state: 'on', auto: true, low_power: false });
 		});
 
 		it('passes fetch to the SDK call', async () => {
 			const customFetch = vi.fn();
-			mockGetScreen.mockResolvedValue({ data: { state: 'off', auto: false }, error: undefined });
+			mockGetScreen.mockResolvedValue({
+				data: { state: 'off', auto: false, low_power: false },
+				error: undefined
+			});
 
 			await loadScreen(customFetch);
 

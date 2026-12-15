@@ -66,6 +66,13 @@ blank_after = "20m"
 # time = "09:00"
 # action = "on"
 # days = "weekend"
+#
+# Low power mode (battery hosts only): under "below" percent the screen is held
+# off until the battery climbs 10 points above it. Overrides every other screen
+# rule, including manual on and touch. On by default.
+# [display.low_power]
+# enabled = true
+# below = 10
 
 # Slideshow
 

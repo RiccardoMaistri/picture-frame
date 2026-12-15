@@ -18,8 +18,9 @@ import (
 // --- Screen ---
 
 type ScreenStateResponse struct {
-	State string `json:"state" enum:"on,off" doc:"Current screen power state"`
-	Auto  bool   `json:"auto" doc:"Whether automatic power management is active"`
+	State    string `json:"state" enum:"on,off" doc:"Current screen power state"`
+	Auto     bool   `json:"auto" doc:"Whether automatic power management is active"`
+	LowPower bool   `json:"low_power" doc:"Whether a low battery is holding the screen off"`
 }
 
 type GetScreenOutput struct {
@@ -45,7 +46,7 @@ func (s *server) registerScreenRoutes(api huma.API) {
 		if s.screen.State() {
 			screenState = "on"
 		}
-		return &GetScreenOutput{Body: ScreenStateResponse{State: screenState, Auto: s.screen.Auto()}}, nil
+		return &GetScreenOutput{Body: ScreenStateResponse{State: screenState, Auto: s.screen.Auto(), LowPower: s.screen.LowPower()}}, nil
 	})
 
 	huma.Register(api, huma.Operation{

@@ -271,6 +271,7 @@ func (l *liveConfigImpl) ApplyLive(cfg config.Config) {
 	l.slideshow.SetSplitConfig(cfg.Slideshow.SplitScreen, slideplan.Threshold{Factor: cfg.Slideshow.PairThreshold})
 	l.policy.SetBlankAfter(cfg.Display.BlankAfter.Duration)
 	l.policy.SetSchedule(screenSchedule(cfg.Display))
+	l.policy.SetLowPowerBelow(cfg.Display.LowPower.Threshold())
 	if l.rotator != nil {
 		if err := l.rotator.Set(context.Background(), cfg.Display.Rotation); err != nil {
 			l.log.Warn("rotation apply failed", "err", err)

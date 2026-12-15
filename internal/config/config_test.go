@@ -1068,3 +1068,31 @@ func TestMinimalExampleLoads(t *testing.T) {
 		t.Errorf("minimal example does not validate: %v", err)
 	}
 }
+
+func TestLowPowerConfig(t *testing.T) {
+	for _, tc := range []struct {
+		toml      string
+		threshold int
+		wantErr   bool
+	}{
+		{"", 10, false},
+		{"[display.low_power]\nbelow = 25", 25, false},
+		{"[display.low_power]\nenabled = false", 0, false},
+		{"[display.low_power]\nbelow = 0", 0, true},
+		{"[display.low_power]\nbelow = 91", 0, true},
+	} {
+		dir := t.TempDir()
+		cfg, err := config.Load(write(t, dir, "config.toml", tc.toml), filepath.Join(dir, "overrides.toml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = cfg.Validate()
+		if (err != nil) != tc.wantErr {
+			t.Errorf("%q: err = %v, wantErr %v", tc.toml, err, tc.wantErr)
+			continue
+		}
+		if err == nil && cfg.Display.LowPower.Threshold() != tc.threshold {
+			t.Errorf("%q: threshold = %d, want %d", tc.toml, cfg.Display.LowPower.Threshold(), tc.threshold)
+		}
+	}
+}

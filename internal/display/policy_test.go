@@ -863,3 +863,115 @@ func TestPolicyWakeSurvivesAFailedIntentWrite(t *testing.T) {
 		t.Error("expected the panel on despite the failed write")
 	}
 }
+
+// lowPowerPolicy starts a lit policy with a 10% low-power threshold and runs it.
+func lowPowerPolicy(t *testing.T, ctrl *display.Mock, blankAfter time.Duration) (*display.Policy, func(pct int)) {
+	t.Helper()
+	ctrl.SetOn(true)
+	bus := state.NewBus()
+	pol := display.NewPolicy(display.PolicyConfig{
+		Log: testutil.NopLogger(), Display: ctrl, Bus: bus,
+		BlankAfter: blankAfter, MotionAvailable: true, LowPowerBelow: 10,
+	})
+	pol.Start(t.Context())
+	go pol.Run(t.Context())
+	synctest.Wait()
+	return pol, func(pct int) {
+		bus.Publish(state.Event{Kind: state.KindBattery, Payload: state.BatteryPayload{Present: true, Percent: pct}})
+		synctest.Wait()
+	}
+}
+
+func TestLowPowerHysteresis(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctrl := &display.Mock{}
+		pol, battery := lowPowerPolicy(t, ctrl, 0)
+		for _, step := range []struct {
+			pct    int
+			wantOn bool
+		}{{10, true}, {9, false}, {10, false}, {19, false}, {20, true}, {11, true}, {9, false}} {
+			battery(step.pct)
+			if ctrl.IsOn() != step.wantOn || pol.LowPower() == step.wantOn {
+				t.Errorf("at %d%%: on=%v lowPower=%v, want on=%v", step.pct, ctrl.IsOn(), pol.LowPower(), step.wantOn)
+			}
+		}
+	})
+}
+
+func TestLowPowerOverridesManualTouchMotionAndReconcile(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctrl := &display.Mock{}
+		pol, battery := lowPowerPolicy(t, ctrl, testBlankAfter)
+		battery(5)
+
+		if err := pol.SetManual(t.Context(), true); err != nil {
+			t.Fatal(err)
+		}
+		if err := pol.Wake(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		pol.Reconcile(t.Context())
+		idle()
+		if ctrl.IsOn() {
+			t.Fatal("low power must hold the panel off")
+		}
+
+		battery(20)
+		if !ctrl.IsOn() {
+			t.Fatal("recovered battery must hand the panel back")
+		}
+	})
+}
+
+func TestLowPowerKeepsManualOffOnRecovery(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctrl := &display.Mock{}
+		pol, battery := lowPowerPolicy(t, ctrl, 0)
+		battery(5)
+		if err := pol.SetManual(t.Context(), false); err != nil {
+			t.Fatal(err)
+		}
+		if err := pol.Wake(t.Context()); err != nil { // a touch must not clear the manual off
+			t.Fatal(err)
+		}
+		battery(50)
+		if ctrl.IsOn() || pol.LowPower() {
+			t.Errorf("on=%v lowPower=%v, want both false", ctrl.IsOn(), pol.LowPower())
+		}
+	})
+}
+
+func TestLowPowerThresholdChangeAppliesLive(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctrl := &display.Mock{}
+		pol, battery := lowPowerPolicy(t, ctrl, 0)
+		battery(30)
+		pol.SetLowPowerBelow(40)
+		time.Sleep(11 * time.Second)
+		synctest.Wait()
+		if ctrl.IsOn() {
+			t.Fatal("raised threshold should turn the panel off")
+		}
+		pol.SetLowPowerBelow(0)
+		time.Sleep(11 * time.Second)
+		synctest.Wait()
+		if !ctrl.IsOn() {
+			t.Fatal("disabling low power should release the panel")
+		}
+	})
+}
+
+func TestLowPowerSeededBeforeStart(t *testing.T) {
+	for _, stateErr := range []error{nil, errors.New("no compositor")} {
+		ctrl := &display.Mock{StateErr: stateErr}
+		ctrl.SetOn(true)
+		pol := display.NewPolicy(display.PolicyConfig{
+			Log: testutil.NopLogger(), Display: ctrl, Bus: state.NewBus(), LowPowerBelow: 10,
+		})
+		pol.SeedBattery(3)
+		pol.Start(t.Context())
+		if ctrl.IsOn() || !pol.LowPower() {
+			t.Errorf("stateErr=%v: on=%v lowPower=%v, want off in low power", stateErr, ctrl.IsOn(), pol.LowPower())
+		}
+	}
+}

@@ -119,7 +119,12 @@ func run() error {
 		BlankAfter:      cfg.Display.BlankAfter.Duration,
 		MotionAvailable: config.HasMotionSensor(cfg.Sensors), // idle-blank needs a sensor to wake it
 		Schedule:        screenSchedule(cfg.Display),
+		LowPowerBelow:   cfg.Display.LowPower.Threshold(),
 	})
+	hostReader := newHostReader()
+	if m := hostReader.Read(ctx); m.HasBattery {
+		policy.SeedBattery(m.BatteryPct)
+	}
 	policy.Start(ctx)
 	go policy.Run(ctx)
 
@@ -218,7 +223,6 @@ func run() error {
 		watchUpdateCommit(ctx, log, kioskWatch)
 	}
 
-	hostReader := newHostReader()
 	powerMgr := newPowerManager(ctx, log, production)
 
 	// Sample the host battery every 30s for the autonomy analysis (screen on vs off).

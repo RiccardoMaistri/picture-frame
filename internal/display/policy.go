@@ -19,8 +19,16 @@ const displayOpTimeout = 5 * time.Second
 // schedule window when blank_after is 0; otherwise blank_after is used.
 const scheduleRelockDefault = 5 * time.Minute
 
-// Policy is the single owner of panel power: it unifies manual on/off (persisted),
-// motion-wake, idle-blank and the daily schedule, and is the only caller of the Controller. Hardware
+const (
+	// lowPowerHysteresis is how many points above the threshold the battery must
+	// climb before low-power mode releases the panel, so it can't flap.
+	lowPowerHysteresis = 10
+	batteryUnknown     = -1
+)
+
+// Policy is the single owner of panel power: it unifies low-power mode, manual on/off
+// (persisted), motion-wake, idle-blank and the daily schedule, and is the only caller of
+// the Controller. Low power outranks everything else, including manual on and touch. Hardware
 // state is read once at startup; after that, successful writes are authoritative.
 type Policy struct {
 	log        *slog.Logger
@@ -42,6 +50,10 @@ type Policy struct {
 	lastMotion  time.Time // idle baseline
 	lastTouch   time.Time // re-blank baseline inside the window; presence "motion" must not hold it
 	on          bool      // last power state we applied to the Controller
+
+	lowPowerBelow int  // battery percent that starts low-power mode; 0 disables it
+	lowPower      bool // panel held off until the battery recovers
+	batteryPct    int  // last reading; batteryUnknown before the first one
 }
 
 // Bus is required (Run subscribes to it, and it carries published intent);
@@ -56,6 +68,9 @@ type PolicyConfig struct {
 	// needed to wake the screen again).
 	MotionAvailable bool
 	Schedule        Schedule
+	// LowPowerBelow is the battery percent under which the panel is held off
+	// until the charge recovers by lowPowerHysteresis points. 0 disables it.
+	LowPowerBelow int
 }
 
 func NewPolicy(cfg PolicyConfig) *Policy {
@@ -67,6 +82,8 @@ func NewPolicy(cfg PolicyConfig) *Policy {
 		blankAfter:      cfg.BlankAfter,
 		motionAvailable: cfg.MotionAvailable,
 		schedule:        cfg.Schedule,
+		lowPowerBelow:   cfg.LowPowerBelow,
+		batteryPct:      batteryUnknown,
 	}
 }
 
@@ -82,6 +99,30 @@ func (p *Policy) SetSchedule(s Schedule) {
 	p.mu.Lock()
 	p.schedule = s
 	p.mu.Unlock()
+}
+
+// SetLowPowerBelow updates the low-power threshold (0 disables). Takes effect on
+// the next idle check.
+func (p *Policy) SetLowPowerBelow(pct int) {
+	p.mu.Lock()
+	p.lowPowerBelow = pct
+	p.mu.Unlock()
+}
+
+// SeedBattery records a battery reading without touching the panel. Call before
+// Start so a frame booting on an empty battery doesn't light up first.
+func (p *Policy) SeedBattery(pct int) {
+	p.mu.Lock()
+	p.batteryPct = pct
+	p.lowPower = p.wantLowPowerLocked()
+	p.mu.Unlock()
+}
+
+// LowPower reports whether low-power mode is holding the panel off.
+func (p *Policy) LowPower() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.lowPower
 }
 
 // Start restores persisted intent and reconciles to the compositor's actual
@@ -107,7 +148,7 @@ func (p *Policy) Start(ctx context.Context) {
 		// Panel state unknown: assume the opposite of desired so applyLocked
 		// actually drives the hardware once, instead of no-opping on a wrong guess.
 		p.log.Warn("policy: cannot read panel state at startup; forcing desired", "err", err)
-		p.on = p.manualOff
+		p.on = !p.desiredLocked()
 	} else {
 		p.on = actual
 		if !p.manualOff {
@@ -118,9 +159,9 @@ func (p *Policy) Start(ctx context.Context) {
 		p.log.Warn("policy: failed to apply screen state at startup", "err", err)
 	}
 	p.log.Info("policy: started", "manualOff", p.manualOff, "on", p.on, "desired", p.desiredLocked())
-	on, auto := p.on, !p.manualOff
+	screen := p.screenLocked()
 	p.mu.Unlock()
-	p.publish(on, auto)
+	p.publish(screen)
 }
 
 // State reports the last-known panel power without invoking the controller.
@@ -154,10 +195,10 @@ func (p *Policy) Reconcile(ctx context.Context) {
 	// Publish only when live power actually moved (drift correction or a
 	// no-apply read that differs from what we last knew); intent is untouched here.
 	changed := p.on != prevOn
-	on, auto := p.on, !p.manualOff
+	screen := p.screenLocked()
 	p.mu.Unlock()
 	if changed {
-		p.publish(on, auto)
+		p.publish(screen)
 	}
 }
 
@@ -184,16 +225,21 @@ func (p *Policy) SetManual(ctx context.Context, on bool) error {
 			p.log.Warn("policy: failed to persist screen intent", "err", err)
 		}
 	}
-	livePower, auto := p.on, !p.manualOff
+	screen := p.screenLocked()
 	p.mu.Unlock()
-	p.publish(livePower, auto)
+	p.publish(screen)
 	return nil
 }
 
 // Wake turns the panel on for a kiosk touch, overriding a manual off or the
 // schedule, and restarts the idle countdown. On a lit panel it is only the timer reset.
+// In low-power mode it does nothing.
 func (p *Policy) Wake(ctx context.Context) error {
 	p.mu.Lock()
+	if p.lowPower {
+		p.mu.Unlock()
+		return nil
+	}
 	prevManual, prevIdle, prevSched, prevMotion, prevTouch, prevOn := p.manualOff, p.idleBlank, p.scheduleOff, p.lastMotion, p.lastTouch, p.on
 	p.manualOff, p.idleBlank, p.scheduleOff, p.lastMotion = false, false, false, time.Now()
 	p.lastTouch = p.lastMotion
@@ -212,10 +258,10 @@ func (p *Policy) Wake(ctx context.Context) error {
 	if powerMoved {
 		p.log.Info("policy: display on (touch)")
 	}
-	on, auto := p.on, !p.manualOff
+	screen := p.screenLocked()
 	p.mu.Unlock()
 	if powerMoved || intentChanged {
-		p.publish(on, auto)
+		p.publish(screen)
 	}
 	return nil
 }
@@ -246,7 +292,11 @@ func (p *Policy) Run(ctx context.Context) {
 			if isMotionEvent(event) {
 				p.onMotion(ctx)
 			}
+			if bat, ok := event.Payload.(state.BatteryPayload); ok && bat.Present {
+				p.onBattery(ctx, bat.Percent)
+			}
 		case <-idleTicker.C:
+			p.checkLowPower(ctx) // picks up a new threshold and retries a failed write
 			p.onSchedule(ctx)
 			p.onTick(ctx)
 		}
@@ -256,7 +306,7 @@ func (p *Policy) Run(ctx context.Context) {
 func (p *Policy) onMotion(ctx context.Context) {
 	p.mu.Lock()
 	p.lastMotion = time.Now()
-	if p.manualOff || !p.idleBlank {
+	if p.lowPower || p.manualOff || !p.idleBlank {
 		p.mu.Unlock()
 		return
 	}
@@ -269,14 +319,14 @@ func (p *Policy) onMotion(ctx context.Context) {
 	}
 	p.log.Info("policy: display on (motion)")
 	// Live power moved; intent (auto) is unchanged, so the switch won't budge.
-	on, auto := p.on, !p.manualOff
+	screen := p.screenLocked()
 	p.mu.Unlock()
-	p.publish(on, auto)
+	p.publish(screen)
 }
 
 func (p *Policy) onTick(ctx context.Context) {
 	p.mu.Lock()
-	if p.blankAfter <= 0 || !p.motionAvailable || p.manualOff || p.idleBlank {
+	if p.lowPower || p.blankAfter <= 0 || !p.motionAvailable || p.manualOff || p.idleBlank {
 		p.mu.Unlock()
 		return
 	}
@@ -293,9 +343,56 @@ func (p *Policy) onTick(ctx context.Context) {
 	}
 	p.log.Info("policy: display off (idle)", "idle", time.Since(p.lastMotion).Round(time.Second))
 	// Live power moved; intent (auto) is unchanged, so the switch won't budge.
-	on, auto := p.on, !p.manualOff
+	screen := p.screenLocked()
 	p.mu.Unlock()
-	p.publish(on, auto)
+	p.publish(screen)
+}
+
+func (p *Policy) onBattery(ctx context.Context, pct int) {
+	p.mu.Lock()
+	p.batteryPct = pct
+	p.mu.Unlock()
+	p.checkLowPower(ctx)
+}
+
+// checkLowPower enters or leaves low-power mode for the last battery reading.
+// Leaving hands the panel back to the other rules with a fresh idle countdown.
+func (p *Policy) checkLowPower(ctx context.Context) {
+	p.mu.Lock()
+	want := p.wantLowPowerLocked()
+	if want == p.lowPower {
+		p.mu.Unlock()
+		return
+	}
+	prevIdle, prevMotion := p.idleBlank, p.lastMotion
+	p.lowPower = want
+	if !want {
+		p.idleBlank, p.lastMotion = false, time.Now()
+	}
+	if err := p.applyLocked(ctx); err != nil {
+		p.log.Warn("policy: failed to apply low power mode", "err", err)
+		p.lowPower, p.idleBlank, p.lastMotion = !want, prevIdle, prevMotion
+		p.mu.Unlock()
+		return
+	}
+	if want {
+		p.log.Warn("policy: low power mode on", "battery", p.batteryPct, "threshold", p.lowPowerBelow)
+	} else {
+		p.log.Info("policy: low power mode off", "battery", p.batteryPct, "threshold", p.lowPowerBelow)
+	}
+	screen := p.screenLocked()
+	p.mu.Unlock()
+	p.publish(screen)
+}
+
+func (p *Policy) wantLowPowerLocked() bool {
+	if p.lowPowerBelow <= 0 || p.batteryPct == batteryUnknown {
+		return false
+	}
+	if p.lowPower {
+		return p.batteryPct < p.lowPowerBelow+lowPowerHysteresis
+	}
+	return p.batteryPct < p.lowPowerBelow
 }
 
 // onSchedule switches the panel off when the window opens and on when it closes,
@@ -334,9 +431,9 @@ func (p *Policy) onSchedule(ctx context.Context) {
 		return
 	}
 	p.log.Info("policy: " + reason)
-	on, auto := p.on, !p.manualOff
+	screen := p.screenLocked()
 	p.mu.Unlock()
-	p.publish(on, auto)
+	p.publish(screen)
 }
 
 func (p *Policy) relockAfterLocked() time.Duration {
@@ -346,7 +443,13 @@ func (p *Policy) relockAfterLocked() time.Duration {
 	return scheduleRelockDefault
 }
 
-func (p *Policy) desiredLocked() bool { return !p.manualOff && !p.idleBlank && !p.scheduleOff }
+func (p *Policy) desiredLocked() bool {
+	return !p.lowPower && !p.manualOff && !p.idleBlank && !p.scheduleOff
+}
+
+func (p *Policy) screenLocked() state.ScreenPayload {
+	return state.ScreenPayload{On: p.on, Auto: !p.manualOff, LowPower: p.lowPower}
+}
 
 // applyLocked drives the Controller to the desired state. Must hold p.mu, the
 // I/O runs under the lock (bounded by displayOpTimeout) on purpose: wlopm already
@@ -372,11 +475,11 @@ func (p *Policy) applyLocked(ctx context.Context) error {
 	return nil
 }
 
-// publish emits the current screen state: on is live panel power, auto is the
-// manual intent. Call after releasing p.mu, never hold the lock across bus I/O.
+// publish emits a screen state taken with screenLocked. Call after releasing p.mu,
+// never hold the lock across bus I/O.
 // Bus is required (see PolicyConfig), so no nil guard.
-func (p *Policy) publish(on, auto bool) {
-	p.bus.Publish(state.Event{Kind: state.KindScreen, Payload: state.ScreenPayload{On: on, Auto: auto}})
+func (p *Policy) publish(screen state.ScreenPayload) {
+	p.bus.Publish(state.Event{Kind: state.KindScreen, Payload: screen})
 }
 
 func isMotionEvent(e state.Event) bool {

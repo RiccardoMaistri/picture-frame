@@ -35,6 +35,7 @@ type ScreenController interface {
 	Wake(ctx context.Context) error
 	State() bool
 	Auto() bool
+	LowPower() bool
 	// Reconcile re-asserts desired power; the SSE handler calls it on connect
 	// (a kiosk reconnect may follow a compositor restart).
 	Reconcile(ctx context.Context)

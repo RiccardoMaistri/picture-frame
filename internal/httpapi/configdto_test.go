@@ -53,6 +53,7 @@ func fullTestConfig() config.Config {
 			HideClockDate: true,
 			Timezone:      "Europe/Budapest",
 			Labels:        config.KioskLabelsConfig{Outside: "Kint", Inside: "Bent", Humidity: "Pára"},
+			LowPower:      config.LowPowerConfig{Enabled: true, Below: 12},
 		},
 		Slideshow: config.SlideshowConfig{
 			Interval:  config.Duration{Duration: 2 * time.Minute},
@@ -495,6 +496,7 @@ func TestApplyTier1CoversAllTier1Fields(t *testing.T) {
 	saved.Display.BlankAfter = config.Duration{Duration: 5 * time.Minute}
 	saved.Display.Locale = "hu-HU"
 	saved.Display.Labels = config.KioskLabelsConfig{Outside: "Udvar", Inside: "Nappali", Humidity: "Pára"}
+	saved.Display.LowPower = config.LowPowerConfig{Enabled: false, Below: 20}
 	saved.Slideshow.Interval = config.Duration{Duration: 5 * time.Minute}
 	saved.Slideshow.Randomize = !saved.Slideshow.Randomize
 	saved.Weather.PollInterval = config.Duration{Duration: 5 * time.Minute}
@@ -521,6 +523,7 @@ func TestNeedsRestartTier1FieldsAreLive(t *testing.T) {
 		{"display.timezone", func(c *config.Config) { c.Display.Timezone = "America/New_York" }},
 		{"display.rotation", func(c *config.Config) { c.Display.Rotation = 90 }},
 		{"display.labels", func(c *config.Config) { c.Display.Labels.Outside = "Garden" }},
+		{"display.low_power", func(c *config.Config) { c.Display.LowPower = config.LowPowerConfig{Enabled: true, Below: 15} }},
 		{"slideshow.interval", func(c *config.Config) { c.Slideshow.Interval = config.Duration{Duration: 5 * time.Minute} }},
 		{"slideshow.randomize", func(c *config.Config) { c.Slideshow.Randomize = !c.Slideshow.Randomize }},
 		{"weather.poll_interval", func(c *config.Config) { c.Weather.PollInterval = config.Duration{Duration: 5 * time.Minute} }},

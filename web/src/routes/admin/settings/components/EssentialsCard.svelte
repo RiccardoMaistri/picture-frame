@@ -26,6 +26,7 @@
 	const motion = $derived(hasMotionSensor(sensors));
 	const randomizeChanged = $derived(slideshow.randomize !== savedSlideshow.randomize);
 	const splitChanged = $derived(slideshow.split_screen !== savedSlideshow.split_screen);
+	const lowPowerChanged = $derived(!eq(display.low_power, savedDisplay.low_power));
 	// structural compare so a new label field is covered without touching this
 	const labelsChanged = $derived(!eq(display.labels, savedDisplay.labels));
 </script>
@@ -76,6 +77,38 @@
 			again.
 		</p>
 	{/if}
+
+	<Field
+		label="Low power mode"
+		help="On battery frames, keeps the screen off while the charge is low. Overrides every other screen rule: manual on, touch, motion and schedule."
+		changed={lowPowerChanged}
+		onrevert={() => (display.low_power = { ...savedDisplay.low_power })}
+	>
+		<label class="flex items-center gap-2 text-sm">
+			<input
+				class="checkbox"
+				type="checkbox"
+				bind:checked={display.low_power.enabled}
+				data-testid="setting-low-power"
+			/>
+			Turn screen off when the battery is low
+		</label>
+		{#if display.low_power.enabled}
+			<div class="flex flex-wrap items-center gap-2 text-sm">
+				Below
+				<input
+					class="input w-20"
+					type="number"
+					min="1"
+					max="90"
+					bind:value={display.low_power.below}
+					aria-label="Low power battery percentage"
+					data-testid="setting-low-power-below"
+				/>
+				%, until it is back to {(display.low_power.below ?? 0) + 10}%
+			</div>
+		{/if}
+	</Field>
 
 	<Field
 		label="Language"

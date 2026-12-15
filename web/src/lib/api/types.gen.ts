@@ -182,6 +182,7 @@ export type DisplayDto = {
      * BCP-47 date/time locale for the kiosk clock, e.g. en-US
      */
     locale: string;
+    low_power: LowPowerDto;
     /**
      * Wayland connector name, e.g. "HDMI-A-1" (wlopm only)
      */
@@ -409,6 +410,17 @@ export type LoginRequest = {
     password: string;
 };
 
+export type LowPowerDto = {
+    /**
+     * Battery percent that starts low power mode; it ends 10 points above
+     */
+    below: number;
+    /**
+     * Hold the screen off while the battery is low, overriding every other screen rule
+     */
+    enabled: boolean;
+};
+
 export type MockReadingDto = {
     delta: number;
     kind: string;
@@ -467,6 +479,7 @@ export type ScreenAspectPayload = {
 
 export type ScreenPayload = {
     auto: boolean;
+    low_power: boolean;
     on: boolean;
 };
 
@@ -494,6 +507,10 @@ export type ScreenStateResponse = {
      * Whether automatic power management is active
      */
     auto: boolean;
+    /**
+     * Whether a low battery is holding the screen off
+     */
+    low_power: boolean;
     /**
      * Current screen power state
      */
@@ -968,6 +985,10 @@ export type ScreenStateResponseWritable = {
      * Whether automatic power management is active
      */
     auto: boolean;
+    /**
+     * Whether a low battery is holding the screen off
+     */
+    low_power: boolean;
     /**
      * Current screen power state
      */

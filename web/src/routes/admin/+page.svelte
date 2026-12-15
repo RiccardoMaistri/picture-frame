@@ -49,6 +49,7 @@
 	// toggle sets intent (auto vs forced-off); live power also moves on idle-blank.
 	const screenAuto = $derived(sse.screen?.auto ?? data.screen?.auto ?? true);
 	const screenLiveOn = $derived(sse.screen?.on ?? data.screen?.state === 'on');
+	const screenLowPower = $derived(sse.screen?.low_power ?? data.screen?.low_power ?? false);
 	let toggleScreenBusy = $state(false);
 	let showRestartDialog = $state(false);
 	let showAbout = $state(false);
@@ -72,7 +73,8 @@
 
 	const version = $derived(data.system?.version ?? data.update?.current ?? '—');
 
-	function screenReason(auto: boolean, on: boolean): string {
+	function screenReason(auto: boolean, on: boolean, lowPower: boolean): string {
+		if (lowPower) return 'Low power mode. Stays off until the battery recovers.';
 		if (!auto) return 'Turned off manually.';
 		if (on) return 'Showing photos.';
 		return 'Asleep. Wakes on motion or activity.';
@@ -267,7 +269,9 @@
 								<p class="font-medium" data-testid="screen-status">
 									Screen {screenLiveOn ? 'on' : 'off'}
 								</p>
-								<p class="text-surface-500-400 text-sm">{screenReason(screenAuto, screenLiveOn)}</p>
+								<p class="text-surface-500-400 text-sm">
+									{screenReason(screenAuto, screenLiveOn, screenLowPower)}
+								</p>
 							</div>
 						</div>
 						<Switch

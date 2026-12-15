@@ -75,6 +75,13 @@ type DisplayDTO struct {
 	Labels             KioskLabelsDTO        `json:"labels"`
 	BrightnessSchedule BrightnessScheduleDTO `json:"brightness_schedule"`
 	ScreenRules        []ScreenRuleDTO       `json:"screen_rules" nullable:"false" doc:"Rules that switch the screen on or off at a time of day; the screen follows the latest rule that has fired"`
+	LowPower           LowPowerDTO           `json:"low_power"`
+}
+
+// LowPowerDTO maps config.LowPowerConfig.
+type LowPowerDTO struct {
+	Enabled bool `json:"enabled" doc:"Hold the screen off while the battery is low, overriding every other screen rule"`
+	Below   int  `json:"below" minimum:"0" maximum:"90" doc:"Battery percent that starts low power mode; it ends 10 points above"`
 }
 
 type BrightnessScheduleDTO struct {
@@ -231,6 +238,7 @@ func toDTO(cfg config.Config) ConfigDTO {
 			Labels:             labelsToDTO(cfg.Display.Labels),
 			BrightnessSchedule: BrightnessScheduleDTO{Enabled: cfg.Display.BrightnessSchedule.Enabled, DayLevel: cfg.Display.BrightnessSchedule.DayLevel, NightLevel: cfg.Display.BrightnessSchedule.NightLevel, DayStart: cfg.Display.BrightnessSchedule.DayStart, NightStart: cfg.Display.BrightnessSchedule.NightStart},
 			ScreenRules:        screenRulesToDTO(cfg.Display.ScreenRules),
+			LowPower:           LowPowerDTO{Enabled: cfg.Display.LowPower.Enabled, Below: cfg.Display.LowPower.Below},
 		},
 		Slideshow: SlideshowDTO{
 			Interval:    durString(cfg.Slideshow.Interval.Duration),
@@ -370,6 +378,7 @@ func applyDisplayDTO(dst *config.DisplayConfig, dto DisplayDTO) error {
 	dst.Labels = labelsFromDTO(dto.Labels)
 	dst.BrightnessSchedule = config.BrightnessScheduleConfig{Enabled: dto.BrightnessSchedule.Enabled, DayLevel: dto.BrightnessSchedule.DayLevel, NightLevel: dto.BrightnessSchedule.NightLevel, DayStart: dto.BrightnessSchedule.DayStart, NightStart: dto.BrightnessSchedule.NightStart}
 	dst.ScreenRules = screenRulesFromDTO(dto.ScreenRules)
+	dst.LowPower = config.LowPowerConfig{Enabled: dto.LowPower.Enabled, Below: dto.LowPower.Below}
 	return nil
 }
 

@@ -304,14 +304,14 @@ describe('SSESubscriber', () => {
 			expect(snapshot.screen).toBeNull();
 
 			// Idle-blank: live power off, but auto-wake (intent) stays on.
-			emitEvent({ event: 'screen', data: { on: false, auto: true } });
+			emitEvent({ event: 'screen', data: { on: false, auto: true, low_power: false } });
 			await tick();
-			expect(snapshot.screen).toEqual({ on: false, auto: true });
+			expect(snapshot.screen).toEqual({ on: false, auto: true, low_power: false });
 
 			// Motion wake: live power back on, intent unchanged.
-			emitEvent({ event: 'screen', data: { on: true, auto: true } });
+			emitEvent({ event: 'screen', data: { on: true, auto: true, low_power: false } });
 			await tick();
-			expect(snapshot.screen).toEqual({ on: true, auto: true });
+			expect(snapshot.screen).toEqual({ on: true, auto: true, low_power: false });
 		});
 	});
 

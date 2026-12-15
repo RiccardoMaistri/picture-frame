@@ -36,6 +36,7 @@ export function createEmptyConfig(): ConfigResponseBody {
 				night_start: '22:00'
 			},
 			screen_rules: [],
+			low_power: { enabled: true, below: 10 },
 			labels: { outside: '', inside: '', humidity: '' }
 		},
 		slideshow: { interval: '2m', randomize: false, split_screen: true, images_dir: 'images' },

@@ -59,6 +59,8 @@ func (m *mockScreen) State() bool { return m.on }
 
 func (m *mockScreen) Auto() bool { return m.auto }
 
+func (m *mockScreen) LowPower() bool { return false }
+
 func (m *mockScreen) Reconcile(context.Context) { m.reconciles.Add(1) }
 
 func newTestServer(t *testing.T) (http.Handler, *mockScreen) {
