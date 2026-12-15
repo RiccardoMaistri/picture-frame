@@ -1,6 +1,7 @@
 import { tick } from 'svelte';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type {
+	BatteryPayload,
 	ImagePayload,
 	KioskPayload,
 	ScreenPayload,
@@ -16,6 +17,7 @@ type SSEEvent =
 	| { event: 'screen'; data: ScreenPayload }
 	| { event: 'screen_aspect'; data: { aspect: number } }
 	| { event: 'kiosk'; data: KioskPayload }
+	| { event: 'battery'; data: BatteryPayload }
 	| { event: 'ready'; data: Record<string, never> }
 	| { event: 'ping'; data: Record<string, never> };
 
@@ -26,6 +28,7 @@ type Snapshot = {
 	screen: ScreenPayload | null;
 	screenAspect: number | null;
 	kiosk: KioskPayload | null;
+	battery: BatteryPayload | null;
 	ready: boolean;
 };
 
@@ -96,6 +99,7 @@ describe('SSESubscriber', () => {
 			screen: null,
 			screenAspect: null,
 			kiosk: null,
+			battery: null,
 			ready: false
 		});
 
@@ -107,6 +111,7 @@ describe('SSESubscriber', () => {
 				snapshot.screen = subscriber.screen;
 				snapshot.screenAspect = subscriber.screenAspect;
 				snapshot.kiosk = subscriber.kiosk;
+				snapshot.battery = subscriber.battery;
 				snapshot.ready = subscriber.ready;
 			});
 		});
@@ -149,6 +154,77 @@ describe('SSESubscriber', () => {
 			} finally {
 				vi.useRealTimers();
 			}
+		});
+
+		it('cancels the pending disconnect when a reader returns', async () => {
+			vi.useFakeTimers();
+			try {
+				const { subscriber, stop: stopFirst } = await watchFreshSubscriber();
+				emitEvent({ event: 'ready', data: {} as Record<string, never> });
+				await tick();
+
+				stopFirst();
+				await tick();
+				const second = watch(subscriber);
+				await tick();
+
+				// Past the original grace deadline the stream must still be live.
+				vi.advanceTimersByTime(IDLE_GRACE_MS * 2);
+				await tick();
+				expect(second.snapshot.ready).toBe(true);
+				expect(connectCount).toBe(1);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('is not ready and leaves no timers behind after disconnecting', async () => {
+			vi.useFakeTimers();
+			try {
+				const { subscriber, stop } = await watchFreshSubscriber();
+				emitEvent({ event: 'ready', data: {} as Record<string, never> });
+				await tick();
+				expect(subscriber.ready).toBe(true);
+
+				stop();
+				await tick();
+				vi.advanceTimersByTime(IDLE_GRACE_MS);
+				await tick();
+
+				expect(subscriber.ready).toBe(false);
+				expect(vi.getTimerCount()).toBe(0);
+				expect(connectCount).toBe(1);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('is not ready before anything subscribes', () => {
+			expect(new SSESubscriber().ready).toBe(false);
+			expect(connectCount).toBe(0);
+		});
+
+		// Each getter must open the stream by itself: a page may read only one of them.
+		it.each([
+			'sensors',
+			'weather',
+			'image',
+			'screen',
+			'screenAspect',
+			'kiosk',
+			'battery',
+			'ready'
+		] as const)('connects when only %s is read', async (key) => {
+			const subscriber = new SSESubscriber();
+			cleanups.push(
+				$effect.root(() => {
+					$effect(() => {
+						void subscriber[key];
+					});
+				})
+			);
+			await tick();
+			expect(connectCount).toBe(1);
 		});
 
 		it('clears state on disconnect and reconnect', async () => {
@@ -370,6 +446,36 @@ describe('SSESubscriber', () => {
 			await tick();
 
 			expect(snapshot.kiosk).toEqual(kiosk);
+		});
+	});
+
+	describe('battery events', () => {
+		const battery: BatteryPayload = {
+			present: true,
+			percent: 42,
+			charging: false,
+			status: 'Discharging'
+		};
+
+		it('exposes the battery payload', async () => {
+			const { snapshot } = await watchFreshSubscriber();
+			expect(snapshot.battery).toBeNull();
+
+			emitEvent({ event: 'battery', data: battery });
+			await tick();
+			expect(snapshot.battery).toEqual(battery);
+		});
+
+		it('clears the battery when none is present', async () => {
+			const { snapshot } = await watchFreshSubscriber();
+
+			emitEvent({ event: 'battery', data: battery });
+			await tick();
+			expect(snapshot.battery).not.toBeNull();
+
+			emitEvent({ event: 'battery', data: { ...battery, present: false } });
+			await tick();
+			expect(snapshot.battery).toBeNull();
 		});
 	});
 

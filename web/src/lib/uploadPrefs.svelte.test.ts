@@ -19,6 +19,11 @@ describe('uploadPrefs', () => {
 		expect(getCropRatio().id).toBe('4:3');
 	});
 
+	// The ids are persisted, so renaming one silently resets the user's choice.
+	it('keeps the stored ids stable', () => {
+		expect(CROP_RATIOS.map((r) => r.id)).toEqual(['16:9', '9:16', '4:3', '1:1']);
+	});
+
 	it('round-trips every offered ratio', () => {
 		for (const r of CROP_RATIOS) {
 			setCropRatio(r);

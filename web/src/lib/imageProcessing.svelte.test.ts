@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { fitWithin, fileToJpegBlob } from './imageProcessing';
 
 // Browser project: canvas and createImageBitmap are available.
@@ -43,6 +43,43 @@ describe('imageProcessing', () => {
 	});
 
 	describe('fileToJpegBlob', () => {
+		afterEach(() => vi.restoreAllMocks());
+
+		// Wraps the real createImageBitmap so tests can see its options and the close() call.
+		function spyOnBitmap() {
+			const close = vi.spyOn(ImageBitmap.prototype, 'close');
+			const create = vi.spyOn(window, 'createImageBitmap');
+			return { close, create };
+		}
+
+		it('applies the EXIF orientation and releases the bitmap', async () => {
+			const file = await makeJpeg(20, 10);
+			const { close, create } = spyOnBitmap();
+
+			await fileToJpegBlob(file);
+
+			expect(create).toHaveBeenCalledWith(file, { imageOrientation: 'from-image' });
+			expect(close).toHaveBeenCalledOnce();
+		});
+
+		it('rejects and releases the bitmap when there is no 2D context', async () => {
+			const file = await makeJpeg(20, 10);
+			const { close } = spyOnBitmap();
+			vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+
+			await expect(fileToJpegBlob(file)).rejects.toThrow('Could not get a 2D canvas context');
+			expect(close).toHaveBeenCalledOnce();
+		});
+
+		it('rejects and releases the bitmap when encoding fails', async () => {
+			const file = await makeJpeg(20, 10);
+			const { close } = spyOnBitmap();
+			vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb) => cb(null));
+
+			await expect(fileToJpegBlob(file)).rejects.toThrow('Canvas toBlob returned null');
+			expect(close).toHaveBeenCalledOnce();
+		});
+
 		it('downscales a large image to the Full HD cap, keeping aspect', async () => {
 			const { width, height } = await decode(await fileToJpegBlob(await makeJpeg(3840, 2160)));
 			expect(Math.max(width, height)).toBe(1920);
