@@ -113,17 +113,18 @@ func (s *Slideshow) Run(ctx context.Context) {
 	defer unsub()
 	on, seedID := s.screenAtStartup()
 
-	if slide := s.servable(s.planner.Current(), s.planner.Next); slide != nil {
+	initial := s.servable(s.planner.Current(), s.planner.Next)
+	if initial != nil {
 		// Publish even when the panel is off so the kiosk has a frame ready to
 		// show on wake; only the dwell below is gated.
-		s.publish(slide)
+		s.publish(initial)
 	}
 
 	s.mu.Lock()
 	interval := s.interval
 	s.mu.Unlock()
 
-	rs := &runState{sl: s, ticker: time.NewTicker(interval), on: on, seedID: seedID}
+	rs := &runState{sl: s, ticker: time.NewTicker(interval), on: on, seedID: seedID, shown: shownNames(initial)}
 	defer rs.ticker.Stop()
 	rs.start()
 
@@ -154,8 +155,17 @@ type runState struct {
 	sl     *Slideshow
 	ticker *time.Ticker
 	ch     <-chan time.Time
-	on     bool   // panel power
-	seedID uint64 // highest event ID already folded into the startup snapshot
+	on     bool     // panel power
+	seedID uint64   // highest event ID already folded into the startup snapshot
+	shown  []string // names of the last slide published to the kiosk
+}
+
+// shownNames snapshots a slide's image names for the wake-time change check.
+func shownNames(slide *slideplan.Slide) []string {
+	if slide == nil {
+		return nil
+	}
+	return slices.Clone(slide.Names)
 }
 
 // running reports whether the dwell should run: there are slides to show and
@@ -190,17 +200,18 @@ func (r *runState) pause() {
 // tick advances to the next slide, or pauses when the library emptied.
 func (r *runState) tick() {
 	if slide := r.sl.servable(r.sl.planner.Next(), r.sl.planner.Next); slide != nil {
-		r.sl.publish(slide)
+		r.show(slide)
 		return
 	}
 	r.pause() // library went empty between ticks; wait for the next advance
 }
 
-// step restarts the dwell and publishes the slide in the given direction.
+// step restarts the dwell and moves the cursor in the given direction. While
+// the panel is off only the cursor moves; show defers the publish to wake.
 func (r *runState) step(next func() *slideplan.Slide) {
 	r.arm()
 	if slide := r.sl.servable(next(), next); slide != nil {
-		r.sl.publish(slide)
+		r.show(slide)
 	}
 }
 
@@ -210,14 +221,25 @@ func (r *runState) restartCycle() {
 	r.sl.planner.RestartCycle()
 	if slide := r.sl.servable(r.sl.planner.Current(), r.sl.planner.Next); slide != nil {
 		r.arm()
-		r.sl.publish(slide)
+		r.show(slide)
 		return
 	}
 	r.pause()
 }
 
-// screenEvent folds a bus screen event into the gate, pausing the dwell when the
-// panel turns off and resuming it (with a full interval) when it wakes.
+// show publishes slide and records it as the frame's content. Nothing is
+// published while the panel is off, so the kiosk neither fetches nor decodes
+// hidden slides; the wake handler publishes the current slide if it moved.
+func (r *runState) show(slide *slideplan.Slide) {
+	if slide == nil || !r.on {
+		return
+	}
+	r.sl.publish(slide)
+	r.shown = shownNames(slide)
+}
+
+// screenEvent folds a bus screen event into the gate, pausing the dwell (and
+// publishes) when the panel turns off and resuming it when it wakes.
 func (r *runState) screenEvent(event state.Event) {
 	if event.ID <= r.seedID {
 		return // already folded into the startup snapshot
@@ -232,6 +254,11 @@ func (r *runState) screenEvent(event state.Event) {
 		r.pause()
 		r.sl.log.Debug("slideshow: paused (screen off)")
 		return
+	}
+	// The cursor may have moved while the panel was off (tap, sync, config
+	// save): publish the current slide if it differs from what the kiosk holds.
+	if slide := r.sl.servable(r.sl.planner.Current(), r.sl.planner.Next); slide != nil && !slices.Equal(slide.Names, r.shown) {
+		r.show(slide)
 	}
 	r.arm() // give the visible slide a full dwell before advancing
 	r.sl.log.Debug("slideshow: resumed (screen on)")

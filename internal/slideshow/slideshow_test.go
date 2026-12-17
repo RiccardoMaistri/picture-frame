@@ -172,6 +172,107 @@ func TestRunStartsPausedWhenScreenWasAlreadyOff(t *testing.T) {
 	})
 }
 
+// While the panel is off, explicit triggers may move the cursor but must not
+// publish; waking publishes the moved slide once, then starts a full dwell.
+func TestTriggersWhileScreenOffDeferPublishToWake(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		lib := library.New([]library.Image{{Name: "a.jpg"}, {Name: "b.jpg"}, {Name: "c.jpg"}}, false)
+		bus := state.NewBus()
+		ss := slideshow.New(testutil.NopLogger(), lib, newPlannerFor(lib, unknownRatios), bus, time.Minute)
+
+		ch, unsub := bus.Subscribe()
+		defer unsub()
+
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go ss.Run(ctx)
+
+		receiveImage(t, ch, time.Second) // initial "a.jpg"
+		ss.Next()
+		if name := receiveImage(t, ch, time.Second); name != "b.jpg" {
+			t.Fatalf("expected b.jpg before screen off, got %s", name)
+		}
+
+		bus.Publish(state.Event{Kind: state.KindScreen, Payload: state.ScreenPayload{On: false, Auto: true}})
+		if e := <-ch; e.Kind != state.KindScreen {
+			t.Fatalf("expected screen event, got %v", e)
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+
+		// Every explicit trigger moves the cursor without publishing.
+		ss.Next()                                                // c.jpg
+		ss.Prev()                                                // b.jpg
+		ss.Next()                                                // c.jpg
+		ss.SetInterval(2 * time.Minute)                          // advance -> a.jpg
+		ss.SetSplitConfig(false, slideplan.Threshold{Factor: 2}) // advance -> b.jpg
+		ss.RestartCycle()                                        // back to a.jpg
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		assertNoImage(t, ch)
+
+		time.Sleep(10 * time.Minute)
+		synctest.Wait()
+		assertNoImage(t, ch)
+
+		// Wake publishes the deferred slide once and gives it a full dwell.
+		bus.Publish(state.Event{Kind: state.KindScreen, Payload: state.ScreenPayload{On: true, Auto: true}})
+		if e := <-ch; e.Kind != state.KindScreen {
+			t.Fatalf("expected screen event, got %v", e)
+		}
+		if name := receiveImage(t, ch, time.Second); name != "a.jpg" {
+			t.Fatalf("expected deferred a.jpg on wake, got %s", name)
+		}
+		time.Sleep(119 * time.Second)
+		synctest.Wait()
+		assertNoImage(t, ch)
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		if name := receiveImage(t, ch, time.Second); name != "b.jpg" {
+			t.Errorf("expected b.jpg after wake dwell, got %s", name)
+		}
+	})
+}
+
+// Moving the cursor away and back while off leaves the visible slide unchanged,
+// so waking must not republish it.
+func TestWakeDoesNotRepublishUnchangedSlide(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		lib := library.New([]library.Image{{Name: "a.jpg"}, {Name: "b.jpg"}}, false)
+		bus := state.NewBus()
+		ss := slideshow.New(testutil.NopLogger(), lib, newPlannerFor(lib, unknownRatios), bus, time.Minute)
+
+		ch, unsub := bus.Subscribe()
+		defer unsub()
+
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go ss.Run(ctx)
+
+		receiveImage(t, ch, time.Second) // initial "a.jpg"
+		bus.Publish(state.Event{Kind: state.KindScreen, Payload: state.ScreenPayload{On: false, Auto: true}})
+		if e := <-ch; e.Kind != state.KindScreen {
+			t.Fatalf("expected screen event, got %v", e)
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+
+		ss.Next() // b.jpg
+		ss.Prev() // a.jpg again
+		time.Sleep(time.Second)
+		synctest.Wait()
+		assertNoImage(t, ch)
+
+		bus.Publish(state.Event{Kind: state.KindScreen, Payload: state.ScreenPayload{On: true, Auto: true}})
+		if e := <-ch; e.Kind != state.KindScreen {
+			t.Fatalf("expected screen event, got %v", e)
+		}
+		time.Sleep(30 * time.Second)
+		synctest.Wait()
+		assertNoImage(t, ch)
+	})
+}
+
 func TestNextAdvancesImmediately(t *testing.T) {
 	lib := library.New([]library.Image{{Name: "a.jpg"}, {Name: "b.jpg"}}, false)
 	ss, bus := newSlideshow(lib)
