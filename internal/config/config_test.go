@@ -76,8 +76,11 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Slideshow.PairThreshold != 1.5 {
 		t.Errorf("slideshow pair_threshold: got %v, want 1.5", cfg.Slideshow.PairThreshold)
 	}
-	if cfg.Library.Immich.SyncInterval.Duration != 15*time.Minute {
-		t.Errorf("immich sync_interval: got %v, want 15m", cfg.Library.Immich.SyncInterval)
+	if cfg.Library.Immich.SyncInterval.Duration != 24*time.Hour {
+		t.Errorf("immich sync_interval: got %v, want 24h", cfg.Library.Immich.SyncInterval)
+	}
+	if cfg.Immich.SyncInterval.Duration != 24*time.Hour {
+		t.Errorf("immich api sync_interval: got %v, want 24h", cfg.Immich.SyncInterval)
 	}
 }
 

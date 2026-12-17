@@ -132,7 +132,7 @@ func startLibrarySyncer(ctx context.Context, log *slog.Logger, cfg *config.Confi
 	if im := cfg.Immich; im.UsingAPI() {
 		interval := im.SyncInterval.Duration
 		if interval <= 0 {
-			interval = 15 * time.Minute
+			interval = config.DefaultImmichSyncInterval
 		}
 		client, err := immich.NewAPIClient(immich.APIConfig{
 			BaseURL:  im.URL,
@@ -151,7 +151,7 @@ func startLibrarySyncer(ctx context.Context, log *slog.Logger, cfg *config.Confi
 	}
 	interval := cfg.Library.Immich.SyncInterval.Duration
 	if interval <= 0 {
-		interval = 15 * time.Minute
+		interval = config.DefaultImmichSyncInterval
 	}
 	client, err := immich.New(immich.Config{
 		ShareURL: cfg.Library.Immich.ShareURL,

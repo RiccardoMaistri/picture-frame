@@ -122,6 +122,10 @@ type MqttBridgeConfig struct {
 // is configured. A value <= 1 would classify every image as an outlier.
 const DefaultPairThreshold = 1.5
 
+// DefaultImmichSyncInterval is how often the Immich library is reconciled with
+// its albums when sync_interval is unset: once a day.
+const DefaultImmichSyncInterval = 24 * time.Hour
+
 type SlideshowConfig struct {
 	Interval  Duration `toml:"interval"`
 	Randomize bool     `toml:"randomize"`
@@ -394,9 +398,9 @@ func defaults() Config {
 		},
 		Library: LibraryConfig{
 			Backend: BackendFS,
-			Immich:  ImmichLibraryShareConfig{SyncInterval: Duration{15 * time.Minute}},
+			Immich:  ImmichLibraryShareConfig{SyncInterval: Duration{DefaultImmichSyncInterval}},
 		},
-		Immich: ImmichConfig{SyncInterval: Duration{15 * time.Minute}},
+		Immich: ImmichConfig{SyncInterval: Duration{DefaultImmichSyncInterval}},
 		Weather: WeatherConfig{
 			Enabled:       true,
 			PollInterval:  Duration{10 * time.Minute},

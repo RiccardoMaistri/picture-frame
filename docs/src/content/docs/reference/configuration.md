@@ -87,7 +87,7 @@ instead of asking for UUIDs.
 | `url`           | string   | (empty) | Immich base URL, e.g. `https://immich.example.com`. Required.           |
 | `api_key`       | string   | (empty) | Full-access API key from Immich. Required. Sent as `x-api-key` only.    |
 | `album_ids`     | list     | `[]`    | Album UUIDs to display, merged in this order. At least one is required. |
-| `sync_interval` | duration | `15m`   | How often to reconcile with the albums.                                 |
+| `sync_interval` | duration | `24h`   | How often to reconcile with the albums.                                 |
 
 ### `[library.immich]`
 
@@ -97,7 +97,7 @@ Legacy shared-link mode, for a single album.
 | ---------------- | -------- | ------- | ------------------------------------------------------------------------ |
 | `share_url`      | string   | (empty) | Immich shared-album link, `/share/<key>` or `/s/<slug>`. Required.       |
 | `share_password` | string   | (empty) | Share password, exchanged for a session token on Immich 2.6.0 and newer. |
-| `sync_interval`  | duration | `15m`   | How often to reconcile with the album.                                   |
+| `sync_interval`  | duration | `24h`   | How often to reconcile with the album.                                   |
 
 ## `[[sensor]]`
 

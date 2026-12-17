@@ -107,7 +107,7 @@ backend = "fs"
 # url            = "https://photos.example.com"
 # api_key        = "<api-key>"
 # album_ids      = ["<album-uuid>"]   # one or more album UUIDs, merged in order
-# sync_interval  = "15m"        # how often to reconcile with the albums
+# sync_interval  = "24h"        # how often to reconcile with the albums (default: daily)
 #
 # Legacy Immich shared-link mode (alternative to [immich], mutually exclusive).
 # Create a shared link in the Immich UI; password is optional but recommended.
@@ -119,7 +119,7 @@ backend = "fs"
 # [library.immich]
 # share_url      = "https://photos.example.com/share/<key>"
 # share_password = ""           # leave empty if the share has no password
-# sync_interval  = "15m"
+# sync_interval  = "24h"        # default: daily
 
 # Cache
 #

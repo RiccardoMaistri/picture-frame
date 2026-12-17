@@ -6,7 +6,7 @@ addr = ":8080"
 url            = "https://photos.example.com"
 api_key        = "<api-key>"
 album_ids      = ["<album-uuid>"]   # one or more album UUIDs, merged in order
-sync_interval  = "15m"
+sync_interval  = "24h"
 
 [library]
 backend = "immich"
